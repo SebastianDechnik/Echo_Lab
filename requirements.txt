@@ -2,4 +2,5 @@ numpy
 soundfile
 sounddevice
 matplotlib
+customtkinter
 pytest
