@@ -1,6 +1,8 @@
+import numpy as np
 import pytest
 
 from audiofx.effects import ALL_EFFECTS, Bitcrusher, Delay, Effect, Phaser, Tremolo
+from tests.signals import impulse
 
 FS = 44100
 
@@ -59,3 +61,25 @@ def test_set_param_clamps_to_range():
 def test_set_param_unknown_name():
     with pytest.raises(KeyError):
         Tremolo(FS).set_param("mix", 0.5)
+
+
+def test_delay_impulse():
+    y = Delay(FS, delay_ms=10, gain=0.6, mix=0.5).process(impulse(1000))
+    d = 441
+    assert len(y) == 1000 + d
+    assert np.isclose(y[0], 0.5)
+    assert np.isclose(y[d], 0.5 * 0.6)
+    assert np.isclose(np.sum(np.abs(y)), 0.5 + 0.3)
+
+
+def test_delay_full_mix_is_only_copy():
+    y = Delay(FS, delay_ms=1, gain=1.0, mix=1.0).process(impulse(100))
+    assert y[0] == 0.0
+    assert y[44] == 1.0
+
+
+def test_delay_stereo_keeps_channels():
+    x = np.stack((impulse(500), 0.5 * impulse(500)), axis=1)
+    y = Delay(FS, delay_ms=5).process(x)
+    assert y.shape == (500 + 220, 2)
+    assert np.allclose(y[:, 1], 0.5 * y[:, 0])

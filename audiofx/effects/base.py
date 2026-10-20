@@ -41,9 +41,13 @@ class Effect:
                 return p
         raise KeyError(f"{self.name}: nieznany parametr '{name}'")
 
+    def tail(self) -> int:
+        return 0
+
     def process(self, signal: np.ndarray) -> np.ndarray:
         if signal.ndim == 1:
-            return dry_wet(signal, self._wet(signal), self.mix)
+            x = np.concatenate((signal, np.zeros(self.tail())))
+            return dry_wet(x, self._wet(x), self.mix)
         channels = [self.process(signal[:, c]) for c in range(signal.shape[1])]
         return np.stack(channels, axis=1)
 

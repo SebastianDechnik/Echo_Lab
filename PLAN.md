@@ -12,7 +12,7 @@ Program przetwarza cały plik naraz, a pętla w Pythonie po każdej próbce jest
 - wszystkie filtry piszemy sami, bez `scipy.signal.lfilter` (pkt 2.3 konspektu);
 - kod bez docstringów i komentarzy.
 
-**Do decyzji przed etapem 3:** czy opóźnienie, echo i pogłos wydłużają nagranie o „ogon”, czy wynik jest obcinany do długości oryginału. Propozycja: wydłużać, bo inaczej echo na końcu nagrania znika ucięte.
+**Decyzja:** efekty z „ogonem” (opóźnienie, echo, pogłos) wydłużają nagranie, a nie obcinają wyniku do długości oryginału. Każdy efekt zwraca długość ogona metodą `tail()`, a `Effect.process` dopisuje tyle zer na końcu sygnału przed przetworzeniem.
 
 **Kolejność:**
 
