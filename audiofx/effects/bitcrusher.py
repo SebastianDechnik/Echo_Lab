@@ -1,15 +1,15 @@
 import numpy as np
 
-from audiofx.effects.base import Effect
+from audiofx.effects.base import Effect, Param, mix_param
 
 
 class Bitcrusher(Effect):
     name = "Bitcrusher"
-
-    def __init__(self, sample_rate: int, bits: int = 8, downsample: int = 1, mix: float = 1.0):
-        super().__init__(sample_rate, mix)
-        self.bits = bits
-        self.downsample = downsample
+    params = [
+        Param("bits", "Liczba bitów", 1, 16, 8, 1),
+        Param("downsample", "Stopień redukcji", 1, 50, 4, 1),
+        mix_param(1.0),
+    ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
         raise NotImplementedError

@@ -1,14 +1,14 @@
 import numpy as np
 
-from audiofx.effects.base import Effect
+from audiofx.effects.base import Effect, Param, mix_param
 
 
 class Distortion(Effect):
     name = "Przester"
-
-    def __init__(self, sample_rate: int, drive: float = 10.0, mix: float = 1.0):
-        super().__init__(sample_rate, mix)
-        self.drive = drive
+    params = [
+        Param("drive", "Stopień przesterowania", 1.0, 50.0, 10.0, 0.5),
+        mix_param(1.0),
+    ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
         raise NotImplementedError

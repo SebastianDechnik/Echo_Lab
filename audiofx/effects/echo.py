@@ -1,15 +1,15 @@
 import numpy as np
 
-from audiofx.effects.base import Effect
+from audiofx.effects.base import Effect, Param, mix_param
 
 
 class Echo(Effect):
     name = "Echo"
-
-    def __init__(self, sample_rate: int, delay_ms: float = 300.0, feedback: float = 0.5, mix: float = 1.0):
-        super().__init__(sample_rate, mix)
-        self.delay_ms = delay_ms
-        self.feedback = feedback
+    params = [
+        Param("delay_ms", "Czas opóźnienia [ms]", 1, 1000, 300, 1),
+        Param("feedback", "Siła sprzężenia", 0.0, 0.9, 0.5, 0.01),
+        mix_param(0.5),
+    ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
         raise NotImplementedError
