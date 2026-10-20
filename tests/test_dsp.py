@@ -1,7 +1,7 @@
 import numpy as np
 
 from audiofx.dsp.delay_line import delay, variable_delay
-from audiofx.dsp.filters import feedback_comb, first_order_allpass, schroeder_allpass
+from audiofx.dsp.filters import decay_length, feedback_comb, first_order_allpass, schroeder_allpass
 from audiofx.dsp.lfo import lfo
 from tests.signals import impulse, noise
 
@@ -72,3 +72,11 @@ def test_first_order_allpass_flat_magnitude():
 def test_first_order_allpass_scalar_coeff():
     x = noise(200)
     assert np.allclose(first_order_allpass(x, np.array(0.3)), first_order_allpass(x, np.full(200, 0.3)))
+
+
+def test_decay_length_reaches_floor():
+    d, g = 100, 0.5
+    n = decay_length(d, g)
+    assert n % d == 0
+    assert g ** (n // d - 1) < 1e-3
+    assert decay_length(d, 0.0) == d

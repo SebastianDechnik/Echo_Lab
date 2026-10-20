@@ -1,8 +1,14 @@
 import numpy as np
+from matplotlib import colormaps, mlab
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-DYNAMIC_RANGE_DB = 90
+DYNAMIC_RANGE_DB = 60
+NFFT = 2048
+MAX_COLUMNS = 800
+FREQ_ROWS = 256
+MIN_FREQ_HZ = 30.0
+FREQ_TICKS_HZ = (50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000)
 BACKGROUND = "#242424"
 PANEL = "#1b1b1b"
 FOREGROUND = "#d6d6d6"
@@ -36,12 +42,31 @@ def plot_waveform(ax: Axes, signal: np.ndarray, sample_rate: int, title: str, co
     _style(ax, title)
 
 
+def _hz_label(value: float) -> str:
+    return f"{value / 1000:g}k" if value >= 1000 else f"{value:g}"
+
+
 def plot_spectrogram(ax: Axes, signal: np.ndarray, sample_rate: int, title: str) -> None:
+    x = _mono(signal)
+    if len(x) < 2 * NFFT:
+        x = np.concatenate((x, np.zeros(2 * NFFT - len(x))))
+    hop = min(NFFT, max(NFFT // 4, len(x) // MAX_COLUMNS))
+    spec, freqs, times = mlab.specgram(x, NFFT=NFFT, Fs=sample_rate, noverlap=NFFT - hop)
+    edges = np.geomspace(MIN_FREQ_HZ, sample_rate / 2, FREQ_ROWS + 1)
+    lo = np.clip(np.round(edges[:-1] / freqs[1]).astype(int), 0, len(freqs) - 1)
+    hi = np.clip(np.maximum(lo + 1, np.round(edges[1:] / freqs[1]).astype(int)), 1, len(freqs))
+    total = np.vstack((np.zeros(spec.shape[1]), np.cumsum(spec, axis=0)))
     with np.errstate(divide="ignore"):
-        spec, _, _, image = ax.specgram(_mono(signal), NFFT=1024, Fs=sample_rate, noverlap=512, cmap="magma")
-        top = 10 * np.log10(spec.max()) if spec.max() > 0 else 0.0
-    image.set_clim(top - DYNAMIC_RANGE_DB, top)
-    image.set_cmap(image.get_cmap().with_extremes(bad="black", under="black"))
+        db = 10 * np.log10((total[hi] - total[lo]) / (hi - lo)[:, None])
+    finite = db[np.isfinite(db)]
+    top = finite.max() if finite.size else 0.0
+    cmap = colormaps["magma"].with_extremes(bad="black", under="black")
+    half_hop = (times[1] - times[0]) / 2 if len(times) > 1 else NFFT / sample_rate / 2
+    extent = (times[0] - half_hop, times[-1] + half_hop, np.log10(MIN_FREQ_HZ), np.log10(sample_rate / 2))
+    ax.imshow(np.ma.masked_invalid(db), origin="lower", aspect="auto", extent=extent, cmap=cmap,
+              vmin=top - DYNAMIC_RANGE_DB, vmax=top, interpolation="antialiased")
+    ticks = [f for f in FREQ_TICKS_HZ if MIN_FREQ_HZ <= f <= sample_rate / 2]
+    ax.set_yticks(np.log10(ticks), [_hz_label(f) for f in ticks])
     ax.set_xlabel("Czas [s]")
     ax.set_ylabel("Częstotliwość [Hz]")
     _style(ax, title)

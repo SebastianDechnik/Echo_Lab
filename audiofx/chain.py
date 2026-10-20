@@ -2,6 +2,8 @@ import numpy as np
 
 from audiofx.effects.base import Effect
 
+PEAK = 0.99
+
 
 class EffectChain:
     def __init__(self, effects: list[Effect] | None = None):
@@ -16,4 +18,5 @@ class EffectChain:
     def process(self, signal: np.ndarray) -> np.ndarray:
         for effect in self.effects:
             signal = effect.process(signal)
-        return signal
+        peak = np.max(np.abs(signal), initial=0.0)
+        return signal * (PEAK / peak) if peak > 1.0 else signal

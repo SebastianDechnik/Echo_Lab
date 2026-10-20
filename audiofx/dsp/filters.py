@@ -3,6 +3,13 @@ import numpy as np
 from audiofx.dsp.delay_line import delay as shift
 
 
+def decay_length(delay: int, gain: float, floor: float = 1e-3) -> int:
+    if gain <= 0.0:
+        return delay
+    repeats = int(np.ceil(np.log(floor) / np.log(gain)))
+    return delay * (repeats + 1)
+
+
 def feedback_comb(x: np.ndarray, delay: int, gain: float) -> np.ndarray:
     y = x.astype(float)
     for start in range(delay, len(y), delay):

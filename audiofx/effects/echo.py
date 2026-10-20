@@ -1,5 +1,7 @@
 import numpy as np
 
+from audiofx.dsp.delay_line import delay
+from audiofx.dsp.filters import decay_length, feedback_comb
 from audiofx.effects.base import Effect, Param, mix_param
 
 
@@ -11,5 +13,12 @@ class Echo(Effect):
         mix_param(0.5),
     ]
 
+    def _samples(self) -> int:
+        return round(self.delay_ms * self.sample_rate / 1000)
+
+    def tail(self) -> int:
+        return decay_length(self._samples(), self.feedback)
+
     def _wet(self, x: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
+        d = self._samples()
+        return feedback_comb(delay(x, d), d, self.feedback)
