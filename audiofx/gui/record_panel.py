@@ -4,7 +4,8 @@ import numpy as np
 from audiofx.audio.device import Recorder
 from audiofx.gui import theme
 
-DURATIONS_S = {"3 s": 3, "5 s": 5, "10 s": 10, "30 s": 30}
+DURATIONS_S = {"3 s": 3, "5 s": 5, "10 s": 10, "30 s": 30, "∞": None}
+UNLIMITED_S = 600
 SAMPLE_RATE = 44100
 POLL_MS = 40
 PULSE_TICKS = 12
@@ -22,8 +23,9 @@ def _meter(level: float) -> float:
 
 
 class RecordPanel(ctk.CTkFrame):
-    def __init__(self, master, on_start, on_progress, on_done, on_error):
+    def __init__(self, master, on_open, on_start, on_progress, on_done, on_error):
         super().__init__(master, fg_color="transparent")
+        self.on_open = on_open
         self.on_start = on_start
         self.on_progress = on_progress
         self.on_done = on_done
@@ -37,17 +39,26 @@ class RecordPanel(ctk.CTkFrame):
 
     def _build_idle(self) -> None:
         self.idle = ctk.CTkFrame(self, fg_color="transparent")
-        self.idle.grid_columnconfigure(0, weight=1)
-        self.durations = ctk.CTkSegmentedButton(self.idle, values=list(DURATIONS_S), height=32)
-        self.durations.set("5 s")
-        self.durations.grid(row=0, column=0, sticky="ew")
-        self.record_button = ctk.CTkButton(self.idle, text="● Nagraj", width=92, height=32, fg_color=theme.RED,
+        self.idle.grid_columnconfigure((0, 1), weight=1, uniform="action")
+        self.open_button = ctk.CTkButton(self.idle, text="Otwórz plik", width=0, height=32, fg_color=theme.NEUTRAL,
+                                         hover_color=theme.NEUTRAL_HOVER, command=self.on_open)
+        self.open_button.grid(row=0, column=0, padx=(0, 4), sticky="ew")
+        self.record_button = ctk.CTkButton(self.idle, text="●  Nagraj", width=0, height=32, fg_color=theme.RED,
                                            hover_color=theme.RED_HOVER, command=self._start)
-        self.record_button.grid(row=0, column=1, padx=(8, 0))
+        self.record_button.grid(row=0, column=1, padx=(4, 0), sticky="ew")
+        length = ctk.CTkFrame(self.idle, fg_color="transparent")
+        length.grid(row=1, column=0, columnspan=2, pady=(10, 0), sticky="ew")
+        length.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(length, text="Długość", font=ctk.CTkFont(size=11), text_color=theme.MUTED).grid(
+            row=0, column=0, padx=(0, 10), sticky="w"
+        )
+        self.durations = ctk.CTkSegmentedButton(length, values=list(DURATIONS_S), height=26,
+                                                font=ctk.CTkFont(size=11))
+        self.durations.set("5 s")
+        self.durations.grid(row=0, column=1, sticky="ew")
 
     def _build_active(self) -> None:
-        self.active = ctk.CTkFrame(self, fg_color=theme.RECORDING_CARD, corner_radius=8, border_width=1,
-                                   border_color=theme.RED)
+        self.active = ctk.CTkFrame(self, fg_color=theme.RECORDING_CARD, corner_radius=8)
         self.active.grid_columnconfigure(1, weight=1)
         self.dot = ctk.CTkLabel(self.active, text="●", text_color=theme.RED, width=16,
                                 font=ctk.CTkFont(size=16))
@@ -78,13 +89,18 @@ class RecordPanel(ctk.CTkFrame):
     def _start(self) -> None:
         self.total_s = DURATIONS_S[self.durations.get()]
         try:
-            self.recorder = Recorder(self.total_s, SAMPLE_RATE)
+            self.recorder = Recorder(self.total_s or UNLIMITED_S, SAMPLE_RATE)
             self.recorder.start()
         except Exception as error:
             self.recorder = None
             self.on_error(error)
             return
         self.shown_level = 0.0
+        if self.total_s is None:
+            self.progress.configure(mode="indeterminate")
+            self.progress.start()
+        else:
+            self.progress.configure(mode="determinate")
         self.idle.grid_remove()
         self.active.grid(row=0, column=0, sticky="ew")
         self.on_start()
@@ -97,8 +113,11 @@ class RecordPanel(ctk.CTkFrame):
         if not recorder.recording:
             self._finish()
             return
-        self.time_label.configure(text=f"{recorder.seconds:4.1f} / {self.total_s:.0f} s")
-        self.progress.set(recorder.progress)
+        if self.total_s is None:
+            self.time_label.configure(text=f"{recorder.seconds:.1f} s")
+        else:
+            self.time_label.configure(text=f"{recorder.seconds:4.1f} / {self.total_s:.0f} s")
+            self.progress.set(recorder.progress)
         self.shown_level = max(_meter(recorder.level), self.shown_level * LEVEL_DECAY)
         self.level.set(self.shown_level)
         loudness = theme.RED if recorder.level >= CLIPPING else theme.ORANGE if recorder.level >= LOUD else theme.GREEN
@@ -114,6 +133,7 @@ class RecordPanel(ctk.CTkFrame):
         if recorder is None:
             return
         signal = recorder.stop()
+        self.progress.stop()
         self.active.grid_remove()
         self.idle.grid(row=0, column=0, sticky="ew")
         self.on_done(signal, recorder.sample_rate)

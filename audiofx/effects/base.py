@@ -25,6 +25,7 @@ class Effect:
 
     def __init__(self, sample_rate: int, **values: float):
         self.sample_rate = sample_rate
+        self.enabled = True
         for p in self.params:
             self.set_param(p.name, p.default)
         for name, value in values.items():

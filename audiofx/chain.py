@@ -20,6 +20,7 @@ class EffectChain:
 
     def process(self, signal: np.ndarray) -> np.ndarray:
         for effect in self.effects:
-            signal = effect.process(signal)
+            if effect.enabled:
+                signal = effect.process(signal)
         peak = np.max(np.abs(signal), initial=0.0)
         return signal * (PEAK / peak) if peak > 1.0 else signal

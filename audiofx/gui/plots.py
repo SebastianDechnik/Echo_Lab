@@ -19,6 +19,8 @@ COLOR_AFTER = "#f0a04b"
 COLOR_RECORDING = "#d1463f"
 COLOR_PLAYHEAD = "#ffffff"
 LIVE_BINS = 1000
+UNLIMITED_VIEW_S = 10.0
+UNLIMITED_GROWTH = 1.25
 WAVE_BINS = 700
 
 
@@ -97,28 +99,29 @@ def _placeholder(ax: Axes, title: str) -> None:
 
 def plot_empty(figure: Figure) -> None:
     figure.set_facecolor(BACKGROUND)
-    figure.text(0.5, 0.54, "Wczytaj plik WAV lub nagraj dźwięk", ha="center", va="center", color=FOREGROUND,
+    figure.text(0.5, 0.54, "Wczytaj plik dźwiękowy lub nagraj dźwięk", ha="center", va="center", color=FOREGROUND,
                 fontsize=16)
     figure.text(0.5, 0.47, "Tutaj pojawią się przebiegi i spektrogramy przed i po przetworzeniu",
                 ha="center", va="center", color=MUTED, fontsize=11)
 
 
-def plot_recording(figure: Figure, signal: np.ndarray, total_s: float, sample_rate: int) -> None:
+def plot_recording(figure: Figure, signal: np.ndarray, total_s: float | None, sample_rate: int) -> None:
     figure.set_facecolor(BACKGROUND)
     ax = figure.subplots()
     x = _mono(signal)
-    start, low, high = _envelope(x, max(1, round(total_s * sample_rate) // LIVE_BINS))
+    now = len(x) / sample_rate
+    span = total_s or max(UNLIMITED_VIEW_S, now * UNLIMITED_GROWTH)
+    start, low, high = _envelope(x, max(1, round(span * sample_rate) // LIVE_BINS))
     if len(start):
         ax.fill_between(start / sample_rate, low, high, color=COLOR_RECORDING, linewidth=0, step="post")
-    now = len(x) / sample_rate
     ax.axvline(now, color=FOREGROUND, linewidth=1)
     ax.axhline(0, color=GRID, linewidth=0.8)
     ax.grid(color=GRID, linewidth=0.5)
-    ax.set_xlim(0, total_s)
+    ax.set_xlim(0, span)
     ax.set_ylim(-1.05, 1.05)
     ax.set_xlabel("Czas [s]")
     ax.set_ylabel("Amplituda")
-    _style(ax, f"Nagrywanie: {now:.1f} s z {total_s:g} s")
+    _style(ax, f"Nagrywanie: {now:.1f} s" + (f" z {total_s:g} s" if total_s else ""))
 
 
 def plot_comparison(figure: Figure, before: np.ndarray, after: np.ndarray | None,
