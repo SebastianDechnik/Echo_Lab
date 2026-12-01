@@ -11,4 +11,4 @@ class Distortion(Effect):
     ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
+        return np.tanh(self.drive * x) / np.tanh(self.drive)

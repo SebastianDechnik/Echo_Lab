@@ -12,4 +12,7 @@ class Bitcrusher(Effect):
     ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
+        levels = 2 ** (self.bits - 1)
+        crushed = np.round(x * levels) / levels
+        held = np.arange(len(x)) // self.downsample * self.downsample
+        return crushed[held]

@@ -1,0 +1,214 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{pifont}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{akcent}{HTML}{1F5F8B}
+\definecolor{ok}{HTML}{2F9E6E}
+\definecolor{czesc}{HTML}{D98E04}
+
+\titleformat{\section}{\Large\bfseries\color{akcent}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{akcent!85!black}}{\thesubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Techniki multimedialne}
+\rhead{\small Postęp prac}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\gotowe}{\textcolor{ok}{\ding{51}~zrealizowane}}
+\newcommand{\czesciowo}{\textcolor{czesc}{\ding{108}~częściowo}}
+\newcommand{\plik}[1]{\texttt{#1}}
+\newcommand{\zrzut}[1]{%
+  \IfFileExists{#1}{\includegraphics[width=0.8\linewidth]{#1}}{%
+    \fbox{\parbox[c][7cm][c]{0.95\linewidth}{\centering\small\color{black!50} miejsce na zrzut\\\texttt{#1}}}}}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+
+\begin{document}
+
+\begin{center}
+  {\color{akcent}\rule{\linewidth}{1.2pt}}\\[0.3cm]
+  {\LARGE\bfseries Postęp prac}\\[0.2cm]
+  {\large Aplikacja do generowania efektów dźwiękowych}\\[0.1cm]
+  {\color{akcent}\rule{\linewidth}{1.2pt}}\\[0.2cm]
+  Sebastian Dechnik \quad\textbar\quad \today
+\end{center}
+\vspace{0.4cm}
+
+\section{Cel i zakres projektu}
+
+Celem projektu jest aplikacja wczytująca pliki WAV, nakładająca efekty dźwiękowe (docelowo łączone w łańcuch) oraz umożliwiająca porównanie sygnału przed i po przetworzeniu (odsłuch oraz wykresy). Efekty podstawowe obejmują opóźnienie, echo, pogłos, flanger i phaser, a dodatkowe: tremolo, przester, chorus i bitcrusher. Algorytmy filtracji zaimplementowano od podstaw w \plik{NumPy}, bez gotowych funkcji filtrujących. Do obsługi plików użyto biblioteki \plik{SoundFile}, do odtwarzania \plik{sounddevice}, do wykresów \plik{Matplotlib}, a interfejs zbudowano w \plik{CustomTkinter}.
+
+\section{Architektura i decyzje projektowe}
+
+Każdy efekt stanowi klasę z metodą \plik{process(signal)} oraz listą parametrów (zakres, wartość domyślna, krok), na podstawie której interfejs automatycznie generuje suwaki.
+
+\begin{figure}[h]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+      node distance=8mm,
+      blok/.style={draw=akcent, fill=akcent!8, rounded corners=2pt, minimum height=9mm,
+                   minimum width=19mm, align=center, font=\small},
+      efekt/.style={blok, draw=ok, fill=ok!10},
+      strz/.style={-{Stealth[length=2mm]}, semithick, draw=black!70}
+    ]
+    \node[blok] (wav) {Plik WAV};
+    \node[efekt, right=of wav] (e1) {Efekt 1};
+    \node[right=5mm of e1, font=\small] (dots) {$\cdots$};
+    \node[efekt, right=5mm of dots] (en) {Efekt $N$};
+    \node[blok, right=of en] (norm) {Normalizacja};
+    \node[blok, right=of norm, minimum width=24mm] (out) {Wykresy,\\[-2pt]odsłuch, zapis};
+    \draw[strz] (wav) -- (e1);
+    \draw[strz] (e1) -- (dots);
+    \draw[strz] (dots) -- (en);
+    \draw[strz] (en) -- (norm);
+    \draw[strz] (norm) -- (out);
+    \node[draw=black!35, dashed, rounded corners=3pt, inner sep=5pt, fit=(e1)(en)(norm),
+          label={[font=\footnotesize\color{black!60}]below:\plik{EffectChain}}] {};
+  \end{tikzpicture}}
+  \caption{Przepływ danych w aplikacji.}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Obliczenia wektorowe.} Ze względu na niską wydajność pętli w Pythonie, efekty bez sprzężenia zwrotnego obliczane są przez indeksowanie tablic, a filtry ze sprzężeniem o opóźnieniu $D$ \emph{blokami po $D$ próbek} ($y[n]$ zależy tylko od $y[n-D]$, więc cały blok wyznacza jedna operacja wektorowa). Iteracja po próbkach pozostała jedynie w phaserze, gdzie filtr zależy bezpośrednio od $y[n-1]$.
+  \item \textbf{Ogon efektu.} Opóźnienie, echo, pogłos i flanger wydłużają nagranie. Aby uniknąć ucięcia wybrzmiewania, każdy efekt określa długość ogona, o którą sygnał jest uzupełniany zerami.
+  \item \textbf{Stereo.} Kanały przetwarzane są niezależnie.
+\end{itemize}
+
+\section{Zrealizowane elementy}
+
+\subsection{Bloki przetwarzania sygnałów}
+
+Zmienne w czasie opóźnienie ułamkowe (flanger) wyznaczane jest z interpolacją liniową, a generator LFO zwraca sinusoidę w przedziale $[0,1]$:
+\begin{equation}
+  y[n] = (1-\alpha)\,x[k] + \alpha\,x[k+1],\quad k = \lfloor n - D(n) \rfloor,\ \alpha = n - D(n) - k;
+  \qquad
+  L(n) = \tfrac12 + \tfrac12 \sin\!\left(2\pi \tfrac{f_{\mathrm{LFO}}}{f_s}\,n\right).
+\end{equation}
+Zastosowano filtr grzebieniowy, wszechprzepustowy Schroedera oraz wszechprzepustowy 1.~rzędu o zmiennym współczynniku:
+\begin{equation}
+  H_{\mathrm{c}}(z) = \frac{1}{1 - g z^{-D}}, \qquad
+  H_{\mathrm{ap}}(z) = \frac{-g + z^{-D}}{1 - g z^{-D}}, \qquad
+  y[n] = a[n]\,x[n] + x[n-1] - a[n]\,y[n-1].
+\end{equation}
+Sygnał po efekcie łączony jest z oryginałem w proporcji $y[n] = (1-m)\,x[n] + m\,w[n]$ (parametr \emph{mix}).
+
+\subsection{Efekty podstawowe}
+
+\begin{description}[style=nextline, leftmargin=0pt, itemsep=6pt]
+  \item[Opóźnienie] Pojedyncza kopia sygnału: $w[n] = g\,x[n-D]$, czas 1--1000~ms.
+  \item[Echo] Powtórzenia ze sprzężeniem zwrotnym: $w[n] = x[n-D] + g\,w[n-D]$, gdzie $g \le 0{,}9$ zapewnia wygasanie echa.
+  \item[Pogłos] Model Schroedera (rys.~\ref{fig:poglos}). Wielkość pomieszczenia $r\in[0,1]$ określa czas pogłosu $T_{60} = 0{,}3 + 3{,}7\,r$~s, a wzmocnienia filtrów grzebieniowych dobrano pod spadek o 60~dB po czasie $T_{60}$: $g_k = 10^{-3\tau_k/T_{60}}$.
+  \item[Flanger] Opóźnienie $D(n) = 1~\text{ms} + d \cdot 9~\text{ms} \cdot L(n)$. Po zsumowaniu z oryginałem wycięcia w widmie przesuwają się zgodnie z przebiegiem $D(n)$.
+  \item[Phaser] Kaskada 2--8 filtrów wszechprzepustowych 1.~rzędu o częstotliwości przełomowej $f_c(n) = 200 \cdot 10^{L(n)}$~Hz (200--2000~Hz) i współczynniku $a = \bigl(\tan(\pi f_c/f_s) - 1\bigr) / \bigl(\tan(\pi f_c/f_s) + 1\bigr)$. Domyślny \emph{mix} wynosi $0{,}5$, gdyż wycięcia widmowe powstają dopiero po nałożeniu na oryginał.
+\end{description}
+
+\begin{figure}[h]
+  \centering
+  \resizebox{0.9\linewidth}{!}{%
+  \begin{tikzpicture}[
+      blok/.style={draw=akcent, fill=akcent!8, rounded corners=2pt, minimum height=7mm,
+                   minimum width=30mm, align=center, font=\footnotesize},
+      ap/.style={blok, draw=ok, fill=ok!10, minimum width=24mm},
+      strz/.style={-{Stealth[length=2mm]}, semithick, draw=black!70}
+    ]
+    \node[font=\small] (x) at (0,0) {$x[n]$};
+    \coordinate (split) at (1,0);
+    \foreach \ms [count=\i] in {29{,}7, 37{,}1, 41{,}1, 43{,}7} {
+      \node[blok] (c\i) at (3.4, {1.8 - (\i-1)*1.2}) {grzebieniowy, $\ms$ ms};
+    }
+    \node[draw=black!70, circle, inner sep=1.5pt, font=\small] (sum) at (6.2,0) {$+$};
+    \node[ap] (a1) at (8.9,0) {all-pass, 5 ms};
+    \node[ap] (a2) at (11.8,0) {all-pass, 1,7 ms};
+    \node[font=\small] (y) at (13.9,0) {$w[n]$};
+    \draw[semithick, draw=black!70] (x) -- (split);
+    \fill[black!70] (split) circle (1.2pt);
+    \draw[semithick, draw=black!70] (split |- c1) -- (split |- c4);
+    \foreach \i in {1,...,4} {
+      \draw[strz] (split |- c\i) -- (c\i.west);
+      \draw[strz] (c\i.east) -- (sum);
+    }
+    \draw[strz] (sum) -- node[above, font=\scriptsize] {$\times\frac14$} (a1);
+    \draw[strz] (a1) -- (a2);
+    \draw[strz] (a2) -- (y);
+  \end{tikzpicture}}
+  \caption{Struktura pogłosu Schroedera (filtry all-pass: $g = 0{,}7$).}
+  \label{fig:poglos}
+\end{figure}
+
+Dla efektów dodatkowych zdefiniowano dotychczas wyłącznie strukturę parametrów, bez algorytmów przetwarzania.
+
+\subsection{Łańcuch, audio, wykresy i interfejs}
+
+\begin{itemize}
+  \item \textbf{Łańcuch efektów} przekazuje sygnał sekwencyjnie przez wybrane moduły. Po przekroczeniu wartości szczytowej $1{,}0$ sygnał jest normalizowany do poziomu $0{,}99$.
+  \item \textbf{Audio:} odczyt i zapis plików WAV (mono i stereo), odtwarzanie w tle z przyciskiem \emph{Stop}.
+  \item \textbf{Wykresy} $2\times2$: przebieg czasowy i spektrogram przed oraz po przetworzeniu (logarytmiczna oś częstotliwości 30~Hz -- $f_s/2$, dynamika 60~dB).
+  \item \textbf{Interfejs:} wczytanie pliku, wybór efektu, suwaki parametrów, przetwarzanie, odsłuch obu wersji, zapis wyniku, pasek stanu z parametrami pliku oraz obsługa błędów w oknach dialogowych.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \zrzut{1.png}
+  \caption{Okno aplikacji: echo.}
+
+  \vspace{0.5cm}
+  \zrzut{2.png}
+  \caption{Flanger na szumie: wycięcia w spektrogramie.}
+\end{figure}
+
+\section{Podsumowanie stanu prac}
+
+\begin{center}
+\rowcolors{2}{black!3}{white}
+\begin{tabularx}{\linewidth}{c X l}
+  \toprule
+  \bfseries Etap & \bfseries Zakres & \bfseries Stan \\
+  \midrule
+  0  & Środowisko, szkielet projektu, plan implementacji & \gotowe \\
+  1  & Bloki DSP: opóźnienie, LFO, filtry grzebieniowe i wszechprzepustowe & \gotowe \\
+  2  & Struktury parametrów efektów pod suwaki GUI & \gotowe \\
+  3  & Efekty podstawowe: opóźnienie, echo, pogłos, flanger, phaser & \gotowe \\
+  4  & Efekty dodatkowe: tremolo, przester, chorus, bitcrusher & \czesciowo \\
+  5  & Łańcuch efektów (normalizacja zrealizowana), zmiana kolejności, presety & \czesciowo \\
+  6  & Audio: odczyt, zapis i odtwarzanie (zrealizowane); nagrywanie z mikrofonu & \czesciowo \\
+  7  & Wykresy: przebieg czasowy, spektrogram, porównanie przed i po & \gotowe \\
+  8  & Interfejs: obsługa pojedynczego efektu (zrealizowana); edycja łańcucha, presety, wątek roboczy & \czesciowo \\
+  9  & Weryfikacja: sygnały testowe (zrealizowane); nagrania rzeczywiste, pomiar wydajności & \czesciowo \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Plan dalszych prac}
+
+\begin{enumerate}
+  \item \textbf{Efekty dodatkowe:} tremolo $w[n] = x[n]\,(1 - d + d\,L(n))$, przester $w[n] = \tanh(k\,x[n]) / \tanh(k)$, chorus z opóźnieniem 20--30~ms sterowanym LFO, bitcrusher (kwantyzacja do $b$ bitów i redukcja próbkowania o współczynnik $R$).
+  \item \textbf{Łańcuch i presety:} zmiana kolejności efektów, predefiniowane konfiguracje (np.\ \emph{Hala}, \emph{Kosmos}).
+  \item \textbf{Nagrywanie z mikrofonu} jako alternatywne źródło sygnału.
+  \item \textbf{Interfejs:} edycja łańcucha, wybór presetu oraz przeniesienie obliczeń do osobnego wątku roboczego, aby zapobiec blokowaniu interfejsu przy długich nagraniach.
+\end{enumerate}
+
+\end{document}

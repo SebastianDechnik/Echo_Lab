@@ -3,7 +3,19 @@ import pytest
 
 from audiofx.chain import EffectChain
 from audiofx.dsp.delay_line import variable_delay
-from audiofx.effects import ALL_EFFECTS, Bitcrusher, Delay, Echo, Effect, Flanger, Phaser, Reverb, Tremolo
+from audiofx.effects import (
+    ALL_EFFECTS,
+    Bitcrusher,
+    Chorus,
+    Delay,
+    Distortion,
+    Echo,
+    Effect,
+    Flanger,
+    Phaser,
+    Reverb,
+    Tremolo,
+)
 from audiofx.effects.phaser import allpass_coeff
 from tests.signals import impulse, noise, sine
 
@@ -190,3 +202,54 @@ def test_phaser_notch_follows_lfo():
     at_min = _power_at(y, 15.0, 2000)
     assert at_max < 0.05 * at_min
     assert _power_at(y, 15.0, 200) < 0.05 * _power_at(y, 5.0, 200)
+
+
+def test_tremolo_envelope_on_sine():
+    x = sine(1000, 1.0)
+    y = Tremolo(FS, rate_hz=4.0, depth=0.6).process(x)
+    loud = np.abs(x) > 0.5
+    ratio = y[loud] / x[loud]
+    assert np.isclose(ratio.min(), 0.4, atol=1e-3)
+    assert np.isclose(ratio.max(), 1.0, atol=1e-3)
+
+
+def test_tremolo_envelope_period():
+    y = Tremolo(FS, rate_hz=5.0, depth=1.0).process(np.ones(FS))
+    period = FS // 5
+    assert np.allclose(y[:-period], y[period:])
+    assert np.isclose(y.min(), 0.0, atol=1e-6)
+
+
+def test_distortion_keeps_range_and_unity_peak():
+    x = np.linspace(-1.0, 1.0, 1001)
+    y = Distortion(FS, drive=20.0, mix=1.0).process(x)
+    assert np.abs(y).max() <= 1.0
+    assert np.isclose(y[-1], 1.0)
+    assert np.isclose(y[0], -1.0)
+    assert np.all(np.diff(y) >= 0)
+
+
+def test_distortion_low_drive_is_almost_linear():
+    x = 0.1 * sine(440, 0.1)
+    y = Distortion(FS, drive=1.0, mix=1.0).process(x)
+    assert np.allclose(y, x / np.tanh(1.0), atol=1e-3)
+
+
+def test_chorus_delay_stays_in_range():
+    y = Chorus(FS, depth=1.0, rate_hz=3.0, mix=1.0).process(impulse(FS))
+    nonzero = np.flatnonzero(np.abs(y) > 1e-12)
+    assert nonzero.min() >= round(0.020 * FS) - 1
+    assert nonzero.max() <= round(0.030 * FS) + 1
+    assert len(y) == FS + round(0.030 * FS)
+
+
+def test_bitcrusher_one_bit_has_three_levels():
+    y = Bitcrusher(FS, bits=1, downsample=1, mix=1.0).process(noise(1000))
+    assert set(np.unique(y)) <= {-1.0, 0.0, 1.0}
+
+
+def test_bitcrusher_holds_blocks():
+    y = Bitcrusher(FS, bits=16, downsample=4, mix=1.0).process(noise(1000))
+    blocks = y.reshape(-1, 4)
+    assert np.all(blocks == blocks[:, :1])
+    assert not np.all(blocks[1:, 0] == blocks[:-1, 0])

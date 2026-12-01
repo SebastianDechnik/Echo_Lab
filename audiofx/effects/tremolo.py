@@ -1,5 +1,6 @@
 import numpy as np
 
+from audiofx.dsp.lfo import lfo
 from audiofx.effects.base import Effect, Param
 
 
@@ -11,4 +12,4 @@ class Tremolo(Effect):
     ]
 
     def _wet(self, x: np.ndarray) -> np.ndarray:
-        raise NotImplementedError
+        return x * (1.0 - self.depth + self.depth * lfo(len(x), self.rate_hz, self.sample_rate))

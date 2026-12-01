@@ -15,6 +15,9 @@ class EffectChain:
     def remove(self, index: int) -> None:
         del self.effects[index]
 
+    def move(self, source: int, target: int) -> None:
+        self.effects.insert(target, self.effects.pop(source))
+
     def process(self, signal: np.ndarray) -> np.ndarray:
         for effect in self.effects:
             signal = effect.process(signal)

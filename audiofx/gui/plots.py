@@ -16,6 +16,10 @@ GRID = "#3a3a3a"
 MUTED = "#6e6e6e"
 COLOR_BEFORE = "#4a9fe0"
 COLOR_AFTER = "#f0a04b"
+COLOR_RECORDING = "#d1463f"
+COLOR_PLAYHEAD = "#ffffff"
+LIVE_BINS = 1000
+WAVE_BINS = 700
 
 
 def _mono(signal: np.ndarray) -> np.ndarray:
@@ -32,9 +36,21 @@ def _style(ax: Axes, title: str) -> None:
         spine.set_color(GRID)
 
 
+def _envelope(x: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    blocks = x[: len(x) // step * step].reshape(-1, step)
+    low, high = blocks.min(axis=1), blocks.max(axis=1)
+    if len(blocks):
+        low, high = np.minimum(low, np.r_[high[0], high[:-1]]), np.maximum(high, np.r_[low[0], low[:-1]])
+    return np.arange(len(blocks)) * step, low, high
+
+
 def plot_waveform(ax: Axes, signal: np.ndarray, sample_rate: int, title: str, color: str = COLOR_BEFORE) -> None:
     x = _mono(signal)
-    ax.plot(np.arange(len(x)) / sample_rate, x, linewidth=0.5, color=color)
+    if len(x) < 2 * WAVE_BINS:
+        ax.plot(np.arange(len(x)) / sample_rate, x, linewidth=0.6, color=color)
+    else:
+        start, low, high = _envelope(x, len(x) // WAVE_BINS)
+        ax.fill_between(start / sample_rate, low, high, color=color, linewidth=0, step="post")
     ax.grid(color=GRID, linewidth=0.5)
     ax.set_xlabel("Czas [s]")
     ax.set_ylabel("Amplituda")
@@ -79,19 +95,51 @@ def _placeholder(ax: Axes, title: str) -> None:
     _style(ax, title)
 
 
-def plot_comparison(figure: Figure, before: np.ndarray, after: np.ndarray | None, sample_rate: int) -> None:
+def plot_empty(figure: Figure) -> None:
+    figure.set_facecolor(BACKGROUND)
+    figure.text(0.5, 0.54, "Wczytaj plik WAV lub nagraj dźwięk", ha="center", va="center", color=FOREGROUND,
+                fontsize=16)
+    figure.text(0.5, 0.47, "Tutaj pojawią się przebiegi i spektrogramy przed i po przetworzeniu",
+                ha="center", va="center", color=MUTED, fontsize=11)
+
+
+def plot_recording(figure: Figure, signal: np.ndarray, total_s: float, sample_rate: int) -> None:
+    figure.set_facecolor(BACKGROUND)
+    ax = figure.subplots()
+    x = _mono(signal)
+    start, low, high = _envelope(x, max(1, round(total_s * sample_rate) // LIVE_BINS))
+    if len(start):
+        ax.fill_between(start / sample_rate, low, high, color=COLOR_RECORDING, linewidth=0, step="post")
+    now = len(x) / sample_rate
+    ax.axvline(now, color=FOREGROUND, linewidth=1)
+    ax.axhline(0, color=GRID, linewidth=0.8)
+    ax.grid(color=GRID, linewidth=0.5)
+    ax.set_xlim(0, total_s)
+    ax.set_ylim(-1.05, 1.05)
+    ax.set_xlabel("Czas [s]")
+    ax.set_ylabel("Amplituda")
+    _style(ax, f"Nagrywanie: {now:.1f} s z {total_s:g} s")
+
+
+def plot_comparison(figure: Figure, before: np.ndarray, after: np.ndarray | None,
+                    sample_rate: int) -> dict[str, tuple[Axes, ...]]:
     figure.set_facecolor(BACKGROUND)
     (wave_in, wave_out), (spec_in, spec_out) = figure.subplots(2, 2)
-    plot_waveform(wave_in, before, sample_rate, "Przebieg: oryginał")
-    plot_spectrogram(spec_in, before, sample_rate, "Spektrogram: oryginał")
+    plot_waveform(wave_in, before, sample_rate, "Oryginał: przebieg")
+    plot_spectrogram(spec_in, before, sample_rate, "Oryginał: spektrogram")
+    wave_in.set_xlabel("")
     for ax in (wave_in, spec_in):
         ax.set_xlim(0, len(before) / sample_rate)
     if after is None:
-        _placeholder(wave_out, "Przebieg: wynik")
-        _placeholder(spec_out, "Spektrogram: wynik")
-        return
-    plot_waveform(wave_out, after, sample_rate, "Przebieg: wynik", COLOR_AFTER)
-    plot_spectrogram(spec_out, after, sample_rate, "Spektrogram: wynik")
+        _placeholder(wave_out, "Wynik: przebieg")
+        _placeholder(spec_out, "Wynik: spektrogram")
+        return {"before": (wave_in, spec_in), "after": ()}
+    plot_waveform(wave_out, after, sample_rate, "Wynik: przebieg", COLOR_AFTER)
+    plot_spectrogram(spec_out, after, sample_rate, "Wynik: spektrogram")
+    wave_out.set_xlabel("")
+    wave_out.set_ylabel("")
+    spec_out.set_ylabel("")
     longest = max(len(before), len(after)) / sample_rate
     for ax in (wave_in, wave_out, spec_in, spec_out):
         ax.set_xlim(0, longest)
+    return {"before": (wave_in, spec_in), "after": (wave_out, spec_out)}
