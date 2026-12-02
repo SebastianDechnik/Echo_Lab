@@ -30,11 +30,13 @@
 - 💾 **Formaty plików.** Wczytywanie WAV, FLAC, MP3, OGG i AIFF. Zapis wyniku jako WAV, FLAC (24 bit, bezstratnie) albo MP3.
 - ⭐ **Presety.** 17 gotowych brzmień i własne presety zapisywane do pliku JSON.
 
-<table>
+<table align="center">
   <tr>
     <td align="center" width="33%"><img src="docs/chain.png" alt="Łańcuch efektów"><br><sub><b>Łańcuch efektów</b>: kafelki z podglądem parametrów</sub></td>
     <td align="center" width="33%"><img src="docs/parameters.png" alt="Parametry efektu"><br><sub><b>Parametry</b>: kliknięcie kafelka otwiera suwaki</sub></td>
-    <td align="center" width="33%"><img src="docs/recording.png" alt="Nagrywanie z mikrofonu"><br><sub><b>Nagrywanie</b>: poziom sygnału i przebieg na żywo</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/recording.png" alt="Nagrywanie z mikrofonu"><br><sub><b>Nagrywanie</b>: poziom sygnału i przebieg na żywo</sub></td>
   </tr>
 </table>
 
