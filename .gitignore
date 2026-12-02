@@ -6,6 +6,5 @@ venv/
 .vscode/
 output/*
 !output/.gitkeep
-samples/TeddySwims_Guilty.wav
 .DS_Store
 user_presets.json
